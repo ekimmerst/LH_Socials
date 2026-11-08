@@ -151,7 +151,6 @@ local function Open()
     if dragging then return end
     panel:Show()
     UpdateRoster()
-    if IsInGuild() and GuildRoster then GuildRoster() end
 end
 
 local function StopDrag()
@@ -197,11 +196,12 @@ local function CreateUI()
     bar.color:SetAllPoints(bar)
     bar.color:SetColorTexture(LH_SocialsDB.color.r, LH_SocialsDB.color.g, LH_SocialsDB.color.b, 1)
     bar:EnableMouse(true)
-    bar:SetMovable(true)
+    bar:SetMovable(not LH_SocialsDB.locked)
     bar:RegisterForDrag("LeftButton")
     bar:SetClampedToScreen(true)
     bar:SetScript("OnEnter", Open)
     bar:SetScript("OnDragStart", function(self)
+        if LH_SocialsDB.locked then return end
         dragging = true
         panel:Hide()
         self:StartMoving()
@@ -309,10 +309,17 @@ function Addon:ResetPosition()
     self:RefreshSettings()
 end
 
+function Addon:SetLocked(locked)
+    LH_SocialsDB.locked = locked == true
+    if bar then bar:SetMovable(not LH_SocialsDB.locked) end
+    self:RefreshSettings()
+end
+
 function Addon:SetHandleColor(r, g, b)
     if type(r) ~= "number" or type(g) ~= "number" or type(b) ~= "number" then return end
     LH_SocialsDB.color = { r = Clamp(r, 0, 1), g = Clamp(g, 0, 1), b = Clamp(b, 0, 1) }
     if bar then bar.color:SetColorTexture(LH_SocialsDB.color.r, LH_SocialsDB.color.g, LH_SocialsDB.color.b, 1) end
+    self:RefreshSettings()
 end
 
 function Addon:ResetColor()
@@ -322,12 +329,13 @@ end
 SLASH_LH_SOCIALS1 = "/lh_socials"
 SlashCmdList.LH_SOCIALS = function(message)
     if message == "reset" then Addon:ResetPosition(); Print("Dock position reset.")
-    else Print("Drag the gold handle to any screen edge. Mouse over to open the guild roster; use the wheel to scroll. /lh_socials reset restores the position.") end
+    else Print("Unlock the handle in LH Tweaks settings to drag it to a screen edge. Mouse over to open the guild roster; use the wheel to scroll. /lh_socials reset restores the position.") end
 end
 
 local events = CreateFrame("Frame")
 events:RegisterEvent("ADDON_LOADED")
 events:RegisterEvent("PLAYER_LOGIN")
+events:RegisterEvent("PLAYER_ENTERING_WORLD")
 events:RegisterEvent("GUILD_ROSTER_UPDATE")
 events:RegisterEvent("PLAYER_GUILD_UPDATE")
 events:RegisterEvent("DISPLAY_SIZE_CHANGED")
@@ -340,6 +348,7 @@ events:SetScript("OnEvent", function(_, event, name)
         end
         if type(LH_SocialsDB.position) ~= "number" or LH_SocialsDB.position ~= LH_SocialsDB.position then LH_SocialsDB.position = 0.5 end
         LH_SocialsDB.position = Clamp(LH_SocialsDB.position, 0, 1)
+        LH_SocialsDB.locked = LH_SocialsDB.locked == true
         if LH_SocialsDB.sortKey ~= "level" and LH_SocialsDB.sortKey ~= "name" and LH_SocialsDB.sortKey ~= "zone" then LH_SocialsDB.sortKey = "name" end
         if type(LH_SocialsDB.sortAscending) ~= "boolean" then LH_SocialsDB.sortAscending = true end
         local color = LH_SocialsDB.color
@@ -349,8 +358,10 @@ events:SetScript("OnEvent", function(_, event, name)
         LH_SocialsDB.color = { r = Clamp(color.r, 0, 1), g = Clamp(color.g, 0, 1), b = Clamp(color.b, 0, 1) }
     elseif event == "PLAYER_LOGIN" then
         CreateUI()
+    elseif event == "PLAYER_ENTERING_WORLD" then
         if IsInGuild() and GuildRoster then GuildRoster() end
     elseif event == "GUILD_ROSTER_UPDATE" or event == "PLAYER_GUILD_UPDATE" then
+        if event == "PLAYER_GUILD_UPDATE" and IsInGuild() and GuildRoster then GuildRoster() end
         if panel then UpdateRoster() end
     elseif panel then
         Layout()

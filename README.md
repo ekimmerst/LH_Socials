@@ -15,7 +15,7 @@
 
 <h2 style="color: #c78be6;">Position and color</h2>
 
-<p>Drag the narrow handle to the top, bottom, left or right screen edge. Open <strong>Options → AddOns → LH Tweaks → LH Socials</strong> to choose its color or reset its position. You can also use <code>/lh_socials reset</code>. Position, color and sort order are saved per character.</p>
+<p>Open <strong>Options → AddOns → LH Tweaks → LH Socials</strong>. Unlock the narrow handle to drag it to the top, bottom, left or right screen edge, then lock it in place. The current color appears beside the color picker option. The page can reset the dock position, or you can use <code>/lh_socials reset</code>. Lock, position, color and sort order are saved per character.</p>
 
 <h2 style="color: #73c9c4;">More LH addons</h2>
 
@@ -38,6 +38,13 @@
 <p><strong>LH Tweaks is required.</strong> Install both folders in <code>World of Warcraft/_forever_/Interface/AddOns</code> and restart the game. LH Socials reads the game's guild roster; you must be in a guild to see members. Please report problems and suggestions if something behaves differently in your UI.</p>
 
 <h2 style="color: #73c9c4;">Changelog</h2>
+
+<p><strong>0.3.0 - Forever</strong></p>
+
+<ul>
+  <li>Added a position lock and a live color swatch to the LH Socials settings page.</li>
+  <li>Guild roster requests now run automatically on login and guild changes.</li>
+</ul>
 
 <p><strong>0.2.5 - Forever</strong></p>
 

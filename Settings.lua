@@ -1,5 +1,14 @@
 local addonName = ...
 local Addon = LH_Socials
+local notifying = false
+
+function Addon:RefreshSettings()
+    if notifying or not Settings or not Settings.NotifyUpdate then return end
+    notifying = true
+    Settings.NotifyUpdate("LH_Socials_locked")
+    Settings.NotifyUpdate("LH_Socials_handleColor")
+    notifying = false
+end
 
 local function ChooseHandleColor()
     if not ColorPickerFrame and C_AddOns and C_AddOns.LoadAddOn then C_AddOns.LoadAddOn("Blizzard_ColorPicker") end
@@ -38,22 +47,32 @@ end
 
 local function Build(category, layout)
     layout:AddInitializer(CreateSettingsListSectionHeaderInitializer("Positioning"))
+    local locked = Settings.RegisterProxySetting(category, "LH_Socials_locked", "boolean", "Lock handle position", false,
+        function() return LH_SocialsDB.locked end,
+        function(value) Addon:SetLocked(value) end)
+    Settings.CreateCheckbox(category, locked,
+        "Disable to drag the handle to any screen edge. Enable to prevent moving it. Saved per character.")
     layout:AddInitializer(CreateSettingsButtonInitializer("Restore the default dock position", "Reset position",
         function() Addon:ResetPosition() end,
-        "Dock the gold handle at the center of the right screen edge.", true))
+        "Dock the handle at the center of the right screen edge. Keep the current lock setting.", true))
+    local color = Settings.RegisterProxySetting(category, "LH_Socials_handleColor", "string", "Current handle color", "ffbf8f29",
+        function()
+            local selected = LH_SocialsDB.color
+            return CreateColor(selected.r, selected.g, selected.b, 1):GenerateHexColor()
+        end,
+        function(value)
+            local selected = CreateColorFromHexString(value)
+            Addon:SetHandleColor(selected:GetRGB())
+        end)
+    Settings.CreateColorSwatch(category, color,
+        "Shows the current handle color. Click the swatch or use Choose color below to change it. Saved per character.")
     layout:AddInitializer(CreateSettingsButtonInitializer("Choose the handle color", "Choose color",
         ChooseHandleColor,
         "Open the color picker for the solid, borderless screen-edge handle. Saved per character.", true))
-    layout:AddInitializer(CreateSettingsListSectionHeaderInitializer("Guild"))
-    layout:AddInitializer(CreateSettingsButtonInitializer("Request the current guild roster", "Refresh roster",
-        function() if IsInGuild() and GuildRoster then GuildRoster() end end,
-        "Online members update automatically when the guild roster changes.", true))
     EventRegistry:RegisterCallback("Settings.CategoryDefaulted", function(_, selected)
-        if selected == category then Addon:ResetPosition(); Addon:ResetColor() end
+        if selected == category then Addon:SetLocked(false); Addon:ResetPosition(); Addon:ResetColor() end
     end, Addon)
-    EventRegistry:RegisterCallback("Settings.Defaulted", function() Addon:ResetPosition(); Addon:ResetColor() end, Addon)
+    EventRegistry:RegisterCallback("Settings.Defaulted", function() Addon:SetLocked(false); Addon:ResetPosition(); Addon:ResetColor() end, Addon)
 end
-
-function Addon:RefreshSettings() end
 
 LH_Tweaks:RegisterModule(addonName, "LH Socials", Build)
