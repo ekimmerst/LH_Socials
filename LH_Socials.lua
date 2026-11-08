@@ -60,6 +60,42 @@ local function CursorInside(frame)
     return left and right and bottom and top and x >= left and x <= right and y >= bottom and y <= top
 end
 
+local function ShowMemberTooltip(row)
+    local member = row.member
+    if not member or not GameTooltip then return end
+    GameTooltip:SetOwner(row, LH_SocialsDB.edge == "RIGHT" and "ANCHOR_LEFT" or "ANCHOR_RIGHT")
+    GameTooltip:AddLine(member.name)
+    GameTooltip:AddLine(member.rank or "")
+
+    local className, raceName = member.className, nil
+    if member.guid and GetPlayerInfoByGUID then
+        local guidClass, _, guidRace = GetPlayerInfoByGUID(member.guid)
+        if Accessible(guidClass) then className = guidClass end
+        if Accessible(guidRace) then raceName = guidRace end
+    end
+    local highlight = HIGHLIGHT_FONT_COLOR
+    local hr, hg, hb = highlight and highlight.r or 1, highlight and highlight.g or 1, highlight and highlight.b or 1
+    if member.level and className then
+        local description
+        if raceName and COMMUNITY_MEMBER_CHARACTER_INFO_FORMAT then
+            description = COMMUNITY_MEMBER_CHARACTER_INFO_FORMAT:format(member.level, raceName, className)
+        elseif raceName then
+            description = string.format("%s %s %s", member.level, raceName, className)
+        else
+            description = string.format("%s %s", member.level, className)
+        end
+        GameTooltip:AddLine(description, hr, hg, hb, true)
+    end
+    if member.zone and member.zone ~= "" then GameTooltip:AddLine(member.zone, hr, hg, hb, true) end
+    if member.note and member.note ~= "" then
+        local normal = NORMAL_FONT_COLOR
+        local nr, ng, nb = normal and normal.r or 1, normal and normal.g or 0.82, normal and normal.b or 0
+        local note = COMMUNITY_MEMBER_NOTE_FORMAT and COMMUNITY_MEMBER_NOTE_FORMAT:format(member.note) or ("Note: " .. member.note)
+        GameTooltip:AddLine(note, nr, ng, nb, true)
+    end
+    GameTooltip:Show()
+end
+
 local function Layout()
     if not bar or not panel then return end
     local edge = LH_SocialsDB.edge
@@ -123,6 +159,9 @@ local function PaintRows()
             row.member = nil
             row:Hide()
         end
+        if GameTooltip and GameTooltip:GetOwner() == row then
+            if row.member then ShowMemberTooltip(row) else GameTooltip:Hide() end
+        end
     end
     Layout()
 end
@@ -132,13 +171,17 @@ local function UpdateRoster()
     if IsInGuild() then
         local total = GetNumGuildMembers() or 0
         for index = 1, total do
-            local name, _, _, level, _, zone, _, _, online, _, classFile = GetGuildRosterInfo(index)
+            local name, rank, _, level, className, zone, note, _, online, _, classFile, _, _, _, _, _, guid = GetGuildRosterInfo(index)
             if Accessible(online) and online and Accessible(name) and name ~= "" then
                 members[#members + 1] = {
                     name = name,
+                    rank = Accessible(rank) and rank or nil,
                     level = Accessible(level) and level or nil,
+                    className = Accessible(className) and className or nil,
                     zone = Accessible(zone) and zone or nil,
+                    note = Accessible(note) and note or nil,
                     classFile = Accessible(classFile) and classFile or nil,
+                    guid = Accessible(guid) and guid or nil,
                 }
             end
         end
@@ -296,6 +339,13 @@ local function CreateUI()
         row.zone:SetWordWrap(false)
         row:SetScript("OnClick", function(self)
             if self.member and ChatFrame_SendTell then ChatFrame_SendTell(self.member.name) end
+        end)
+        row:SetScript("OnEnter", ShowMemberTooltip)
+        row:SetScript("OnLeave", function(self)
+            if GameTooltip and GameTooltip:GetOwner() == self then GameTooltip:Hide() end
+        end)
+        row:SetScript("OnHide", function(self)
+            if GameTooltip and GameTooltip:GetOwner() == self then GameTooltip:Hide() end
         end)
         rows[index] = row
     end

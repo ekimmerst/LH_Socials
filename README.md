@@ -8,6 +8,7 @@
 
 <ul>
   <li>Online guild members with level, class-colored name and current zone.</li>
+  <li>Hover over a member for guild rank, level, race, class, zone and public note in a roster-style tooltip.</li>
   <li>Click a member to start a whisper.</li>
   <li>Click Level, Name or Zone to sort; click the same heading again to reverse the order.</li>
   <li>Scroll through the roster when more than 20 members are online. Small arrows show when more names are available above or below.</li>
@@ -38,6 +39,12 @@
 <p><strong>LH Tweaks is required.</strong> Install both folders in <code>World of Warcraft/_forever_/Interface/AddOns</code> and restart the game. LH Socials reads the game's guild roster; you must be in a guild to see members. Please report problems and suggestions if something behaves differently in your UI.</p>
 
 <h2 style="color: #73c9c4;">Changelog</h2>
+
+<p><strong>0.4.0 - Forever</strong></p>
+
+<ul>
+  <li>Added the guild roster member tooltip when hovering over a member.</li>
+</ul>
 
 <p><strong>0.3.0 - Forever</strong></p>
 
