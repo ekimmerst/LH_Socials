@@ -14,6 +14,7 @@ local offset = 0
 local bar, panel, header, countText, filterBox, upArrow, downArrow
 local headerButtons = {}
 local dragging, mouseClock = false, 0
+local lastMouseX, lastMouseY
 
 local function Clamp(value, low, high)
     return math.max(low, math.min(high, value))
@@ -203,8 +204,10 @@ end
 
 local function Open()
     if dragging then return end
+    lastMouseX, lastMouseY = GetCursorPosition()
     panel:Show()
     UpdateRoster()
+    filterBox:SetFocus()
 end
 
 local function StopDrag()
@@ -280,7 +283,17 @@ local function CreateUI()
         mouseClock = mouseClock + elapsed
         if mouseClock < 0.1 then return end
         mouseClock = 0
-        if not CursorInside(panel) and not CursorInside(bar) then panel:Hide() end
+        local x, y = GetCursorPosition()
+        local moved = x ~= lastMouseX or y ~= lastMouseY
+        lastMouseX, lastMouseY = x, y
+        -- Filtering can shrink the panel away from a stationary cursor.
+        if moved and not CursorInside(panel) and not CursorInside(bar) then panel:Hide() end
+    end)
+    panel:SetScript("OnHide", function()
+        if filterBox then
+            filterBox:ClearFocus()
+            filterBox:SetText("")
+        end
     end)
     header = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     header:SetPoint("TOPLEFT", 12, -8)
