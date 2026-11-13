@@ -7,11 +7,11 @@ local ROW_HEIGHT = 20
 local MAX_ROWS = 20
 local EDGE_LENGTH = 104
 local EDGE_THICKNESS = 4
-local HEADER_HEIGHT = 51
+local HEADER_HEIGHT = 77
 local DEFAULT_COLOR = { r = 0.75, g = 0.56, b = 0.16 }
-local members, rows = {}, {}
+local members, filteredMembers, rows = {}, {}, {}
 local offset = 0
-local bar, panel, header, countText, upArrow, downArrow
+local bar, panel, header, countText, filterBox, upArrow, downArrow
 local headerButtons = {}
 local dragging, mouseClock = false, 0
 
@@ -136,17 +136,27 @@ local function Layout()
     end
 end
 
+local function FilterMembers()
+    wipe(filteredMembers)
+    local search = filterBox and filterBox:GetText():lower() or ""
+    for _, member in ipairs(members) do
+        if search == "" or member.name:lower():find(search, 1, true) then
+            filteredMembers[#filteredMembers + 1] = member
+        end
+    end
+end
+
 local function PaintRows()
-    local visible = math.min(#members, MAX_ROWS)
-    offset = Clamp(offset, 0, math.max(0, #members - MAX_ROWS))
+    local visible = math.min(#filteredMembers, MAX_ROWS)
+    offset = Clamp(offset, 0, math.max(0, #filteredMembers - MAX_ROWS))
     panel:SetHeight(HEADER_HEIGHT + math.max(1, visible) * ROW_HEIGHT + 24)
     upArrow:SetShown(offset > 0)
-    downArrow:SetShown(offset + MAX_ROWS < #members)
-    countText:SetText(string.format("%d online", #members))
+    downArrow:SetShown(offset + MAX_ROWS < #filteredMembers)
+    countText:SetText(filterBox and filterBox:GetText() ~= "" and string.format("%d / %d online", #filteredMembers, #members) or string.format("%d online", #members))
     header:SetText(#members == 0 and (IsInGuild() and "No guild members online" or "Not in a guild") or "Guild")
     UpdateHeaders()
     for index, row in ipairs(rows) do
-        local member = members[index + offset]
+        local member = filteredMembers[index + offset]
         if index <= visible and member then
             row.member = member
             row.level:SetText(member.level or "")
@@ -187,6 +197,7 @@ local function UpdateRoster()
         end
         SortMembers()
     end
+    FilterMembers()
     PaintRows()
 end
 
@@ -252,7 +263,7 @@ local function CreateUI()
     bar:SetScript("OnDragStop", StopDrag)
 
     panel = CreateFrame("Frame", "LH_SocialsPanel", UIParent, "BackdropTemplate")
-    panel:SetFrameStrata("HIGH")
+    panel:SetFrameStrata("LOW")
     panel:SetWidth(PANEL_WIDTH)
     panel:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 8,
         insets = { left = 2, right = 2, top = 2, bottom = 2 } })
@@ -261,8 +272,8 @@ local function CreateUI()
     panel:EnableMouse(true)
     panel:EnableMouseWheel(true)
     panel:SetScript("OnMouseWheel", function(_, delta)
-        if #members <= MAX_ROWS then return end
-        offset = Clamp(offset - delta * 3, 0, #members - MAX_ROWS)
+        if #filteredMembers <= MAX_ROWS then return end
+        offset = Clamp(offset - delta * 3, 0, #filteredMembers - MAX_ROWS)
         PaintRows()
     end)
     panel:SetScript("OnUpdate", function(_, elapsed)
@@ -275,6 +286,21 @@ local function CreateUI()
     header:SetPoint("TOPLEFT", 12, -8)
     countText = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     countText:SetPoint("TOPRIGHT", -12, -9)
+    local filterLabel = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    filterLabel:SetPoint("TOPLEFT", 12, -34)
+    filterLabel:SetText("Filter:")
+    filterBox = CreateFrame("EditBox", nil, panel, "InputBoxTemplate")
+    filterBox:SetSize(244, 20)
+    filterBox:SetPoint("LEFT", filterLabel, "RIGHT", 12, 0)
+    filterBox:SetAutoFocus(false)
+    filterBox:SetMaxLetters(100)
+    filterBox:SetScript("OnTextChanged", function()
+        offset = 0
+        FilterMembers()
+        PaintRows()
+    end)
+    filterBox:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+    filterBox:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
     upArrow = CreateScrollArrow(panel, "UP")
     downArrow = CreateScrollArrow(panel, "DOWN")
 
@@ -285,8 +311,8 @@ local function CreateUI()
     }) do
         local button = CreateFrame("Button", nil, panel)
         button:SetSize(item.width, 20)
-        if item.left then button:SetPoint("TOPLEFT", item.left, -28)
-        else button:SetPoint("TOPRIGHT", item.right, -28) end
+        if item.left then button:SetPoint("TOPLEFT", item.left, -54)
+        else button:SetPoint("TOPRIGHT", item.right, -54) end
         button.label = item.label
         button.text = button:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
         button.text:SetAllPoints(button)
@@ -304,6 +330,7 @@ local function CreateUI()
             end
             offset = 0
             SortMembers()
+            FilterMembers()
             PaintRows()
         end)
         headerButtons[key] = button

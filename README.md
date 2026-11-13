@@ -8,6 +8,7 @@
 
 <ul>
   <li>Online guild members with level, class-colored name and current zone.</li>
+  <li>Filter the online roster by name as you type in the field above the list.</li>
   <li>Hover over a member for guild rank, level, race, class, zone and public note in a roster-style tooltip.</li>
   <li>Click a member to start a whisper.</li>
   <li>Click Level, Name or Zone to sort; click the same heading again to reverse the order.</li>
