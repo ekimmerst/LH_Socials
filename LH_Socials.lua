@@ -9,9 +9,13 @@ local EDGE_LENGTH = 104
 local EDGE_THICKNESS = 4
 local HEADER_HEIGHT = 77
 local DEFAULT_COLOR = { r = 0.75, g = 0.56, b = 0.16 }
-local members, filteredMembers, rows = {}, {}, {}
+local guildMembers, friends, filteredMembers, rows = {}, {}, {}, {}
+local members = guildMembers
+local activeTab = "guild"
 local offset = 0
-local bar, panel, header, countText, filterBox, upArrow, downArrow
+local bar, panel, filterBox, upArrow, downArrow
+local debugWindow
+local tabs = {}
 local headerButtons = {}
 local dragging, mouseClock = false, 0
 local lastMouseX, lastMouseY
@@ -28,10 +32,10 @@ local function Accessible(value)
     return value ~= nil and (not canaccessvalue or canaccessvalue(value))
 end
 
-local function SortMembers()
+local function SortMembers(list)
     local key = LH_SocialsDB.sortKey
     local ascending = LH_SocialsDB.sortAscending
-    table.sort(members, function(a, b)
+    table.sort(list, function(a, b)
         local first, second
         if key == "level" then
             first, second = a.level or -1, b.level or -1
@@ -66,7 +70,7 @@ local function ShowMemberTooltip(row)
     if not member or not GameTooltip then return end
     GameTooltip:SetOwner(row, LH_SocialsDB.edge == "RIGHT" and "ANCHOR_LEFT" or "ANCHOR_RIGHT")
     GameTooltip:AddLine(member.name)
-    GameTooltip:AddLine(member.rank or "")
+    if member.rank then GameTooltip:AddLine(member.rank) end
 
     local className, raceName = member.className, nil
     if member.guid and GetPlayerInfoByGUID then
@@ -147,14 +151,24 @@ local function FilterMembers()
     end
 end
 
+local function UpdateTabs()
+    local guildName = IsInGuild() and GetGuildInfo("player") or nil
+    tabs.guild.text:SetText(string.format("%s (%d)", guildName or "Guild", #guildMembers))
+    tabs.friends.text:SetText(string.format("Friends (%d)", #friends))
+    for key, tab in pairs(tabs) do
+        local selected = key == activeTab
+        tab.text:SetTextColor(selected and 1 or 0.7, selected and 0.82 or 0.7, selected and 0.38 or 0.7)
+        tab.underline:SetShown(selected)
+    end
+end
+
 local function PaintRows()
     local visible = math.min(#filteredMembers, MAX_ROWS)
     offset = Clamp(offset, 0, math.max(0, #filteredMembers - MAX_ROWS))
     panel:SetHeight(HEADER_HEIGHT + math.max(1, visible) * ROW_HEIGHT + 24)
     upArrow:SetShown(offset > 0)
     downArrow:SetShown(offset + MAX_ROWS < #filteredMembers)
-    countText:SetText(filterBox and filterBox:GetText() ~= "" and string.format("%d / %d online", #filteredMembers, #members) or string.format("%d online", #members))
-    header:SetText(#members == 0 and (IsInGuild() and "No guild members online" or "Not in a guild") or "Guild")
+    UpdateTabs()
     UpdateHeaders()
     for index, row in ipairs(rows) do
         local member = filteredMembers[index + offset]
@@ -163,6 +177,7 @@ local function PaintRows()
             row.level:SetText(member.level or "")
             row.name:SetText(member.name)
             local color = RAID_CLASS_COLORS and RAID_CLASS_COLORS[member.classFile]
+            if not color and CLASS_COLOR_BY_LOCALIZED_NAME then color = CLASS_COLOR_BY_LOCALIZED_NAME[member.className] end
             row.name:SetTextColor(color and color.r or 1, color and color.g or 1, color and color.b or 1)
             row.zone:SetText(member.zone or "")
             row:Show()
@@ -177,14 +192,14 @@ local function PaintRows()
     Layout()
 end
 
-local function UpdateRoster()
-    wipe(members)
+local function UpdateGuildRoster()
+    wipe(guildMembers)
     if IsInGuild() then
         local total = GetNumGuildMembers() or 0
         for index = 1, total do
             local name, rank, _, level, className, zone, note, _, online, _, classFile, _, _, _, _, _, guid = GetGuildRosterInfo(index)
             if Accessible(online) and online and Accessible(name) and name ~= "" then
-                members[#members + 1] = {
+                guildMembers[#guildMembers + 1] = {
                     name = name,
                     rank = Accessible(rank) and rank or nil,
                     level = Accessible(level) and level or nil,
@@ -196,17 +211,130 @@ local function UpdateRoster()
                 }
             end
         end
-        SortMembers()
+        SortMembers(guildMembers)
     end
     FilterMembers()
     PaintRows()
+end
+
+local function UpdateFriends()
+    wipe(friends)
+    if C_FriendList and C_FriendList.GetNumFriends and C_FriendList.GetFriendInfoByIndex then
+        local total = C_FriendList.GetNumFriends() or 0
+        -- The WoW friends list keeps online characters at the front.
+        local onlineCount = C_FriendList.GetNumOnlineFriends and C_FriendList.GetNumOnlineFriends()
+        for index = 1, total do
+            local info = C_FriendList.GetFriendInfoByIndex(index)
+            local online = onlineCount ~= nil and index <= onlineCount
+            if onlineCount == nil then online = info and Accessible(info.connected) and info.connected end
+            if info and online and Accessible(info.name) and info.name ~= "" then
+                local className, classFile
+                if Accessible(info.guid) and info.guid and GetPlayerInfoByGUID then
+                    local name, file = GetPlayerInfoByGUID(info.guid)
+                    if Accessible(name) then className = name end
+                    if Accessible(file) then classFile = file end
+                end
+                friends[#friends + 1] = {
+                    name = info.name,
+                    level = Accessible(info.level) and info.level or nil,
+                    className = className or (Accessible(info.className) and info.className or nil),
+                    classFile = classFile,
+                    zone = Accessible(info.area) and info.area or nil,
+                    note = Accessible(info.notes) and info.notes or nil,
+                    guid = Accessible(info.guid) and info.guid or nil,
+                }
+            end
+        end
+    end
+    -- Some Classic clients still expose the character friends through the
+    -- legacy API even when the namespaced list has no usable entries.
+    if #friends == 0 and type(GetNumFriends) == "function" and type(GetFriendInfo) == "function" then
+        local total, onlineCount = GetNumFriends()
+        for index = 1, total or 0 do
+            local name, level, className, zone, connected, _, note, _, guid = GetFriendInfo(index)
+            local online = onlineCount ~= nil and index <= onlineCount or (Accessible(connected) and connected)
+            if online and Accessible(name) and name ~= "" then
+                local classFile
+                if Accessible(guid) and guid and GetPlayerInfoByGUID then
+                    local guidClass, guidFile = GetPlayerInfoByGUID(guid)
+                    if Accessible(guidClass) then className = guidClass end
+                    if Accessible(guidFile) then classFile = guidFile end
+                end
+                friends[#friends + 1] = {
+                    name = name,
+                    level = Accessible(level) and level or nil,
+                    className = Accessible(className) and className or nil,
+                    classFile = classFile,
+                    zone = Accessible(zone) and zone or nil,
+                    note = Accessible(note) and note or nil,
+                    guid = Accessible(guid) and guid or nil,
+                }
+            end
+        end
+    end
+    -- Battle.net friends live in a separate roster from character friends.
+    if type(BNGetNumFriends) == "function" then
+        local total, onlineCount = BNGetNumFriends()
+        for index = 1, total or 0 do
+            local account, game, online
+            if C_BattleNet and type(C_BattleNet.GetFriendAccountInfo) == "function" then
+                account = C_BattleNet.GetFriendAccountInfo(index)
+                game = account and account.gameAccountInfo
+                online = game and Accessible(game.isOnline) and game.isOnline
+            end
+            if not account and type(BNGetFriendInfo) == "function" then
+                local id, accountName, _, _, characterName, _, client, connected = BNGetFriendInfo(index)
+                account = { bnetAccountID = id, accountName = accountName }
+                game = { characterName = characterName, clientProgram = client }
+                online = Accessible(connected) and connected
+            end
+            if onlineCount ~= nil then online = online or index <= onlineCount end
+            if account and online then
+                local inWoW = game and Accessible(game.clientProgram) and game.clientProgram == (BNET_CLIENT_WOW or "WoW")
+                local characterName = inWoW and Accessible(game.characterName) and game.characterName or nil
+                local name = characterName or (Accessible(account.accountName) and account.accountName or nil)
+                if name and name ~= "" then
+                    local duplicate = false
+                    for _, friend in ipairs(friends) do
+                        if friend.name == name then duplicate = true; break end
+                    end
+                    if not duplicate then
+                        friends[#friends + 1] = {
+                            name = name,
+                            level = inWoW and Accessible(game.characterLevel) and game.characterLevel or nil,
+                            className = inWoW and Accessible(game.className) and game.className or nil,
+                            zone = inWoW and Accessible(game.areaName) and game.areaName or (Accessible(game.clientProgram) and game.clientProgram or nil),
+                            note = Accessible(account.note) and account.note or nil,
+                            guid = inWoW and Accessible(game.playerGuid) and game.playerGuid or nil,
+                            bnetAccountID = Accessible(account.bnetAccountID) and account.bnetAccountID or nil,
+                        }
+                    end
+                end
+            end
+        end
+    end
+    SortMembers(friends)
+    FilterMembers()
+    PaintRows()
+end
+
+local function SelectTab(key)
+    if activeTab == key then return end
+    activeTab = key
+    members = key == "guild" and guildMembers or friends
+    offset = 0
+    FilterMembers()
+    PaintRows()
+    if key == "friends" and C_FriendList and C_FriendList.ShowFriends then C_FriendList.ShowFriends() end
 end
 
 local function Open()
     if dragging then return end
     lastMouseX, lastMouseY = GetCursorPosition()
     panel:Show()
-    UpdateRoster()
+    UpdateGuildRoster()
+    UpdateFriends()
+    if C_FriendList and C_FriendList.ShowFriends then C_FriendList.ShowFriends() end
     filterBox:SetFocus()
 end
 
@@ -295,10 +423,23 @@ local function CreateUI()
             filterBox:SetText("")
         end
     end)
-    header = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    header:SetPoint("TOPLEFT", 12, -8)
-    countText = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    countText:SetPoint("TOPRIGHT", -12, -9)
+    for _, item in ipairs({ { key = "guild", left = 8 }, { key = "friends", left = 155 } }) do
+        local tab = CreateFrame("Button", nil, panel)
+        tab:SetSize(147, 26)
+        tab:SetPoint("TOPLEFT", item.left, -3)
+        tab.text = tab:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        tab.text:SetPoint("LEFT", 4, 0)
+        tab.text:SetPoint("RIGHT", -4, 0)
+        tab.text:SetWordWrap(false)
+        tab.underline = tab:CreateTexture(nil, "ARTWORK")
+        tab.underline:SetColorTexture(0.75, 0.56, 0.16, 1)
+        tab.underline:SetPoint("BOTTOMLEFT", 2, 0)
+        tab.underline:SetPoint("BOTTOMRIGHT", -2, 0)
+        tab.underline:SetHeight(2)
+        local key = item.key
+        tab:SetScript("OnClick", function() SelectTab(key) end)
+        tabs[key] = tab
+    end
     local filterLabel = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     filterLabel:SetPoint("TOPLEFT", 12, -34)
     filterLabel:SetText("Filter:")
@@ -314,6 +455,7 @@ local function CreateUI()
     end)
     filterBox:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
     filterBox:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+    filterBox:SetScript("OnTabPressed", function() SelectTab(activeTab == "guild" and "friends" or "guild") end)
     upArrow = CreateScrollArrow(panel, "UP")
     downArrow = CreateScrollArrow(panel, "DOWN")
 
@@ -342,7 +484,7 @@ local function CreateUI()
                 LH_SocialsDB.sortAscending = key ~= "level"
             end
             offset = 0
-            SortMembers()
+            SortMembers(members)
             FilterMembers()
             PaintRows()
         end)
@@ -378,7 +520,12 @@ local function CreateUI()
         row.zone:SetTextColor(0.8, 0.8, 0.8)
         row.zone:SetWordWrap(false)
         row:SetScript("OnClick", function(self)
-            if self.member and ChatFrame_SendTell then ChatFrame_SendTell(self.member.name) end
+            if not self.member then return end
+            if self.member.bnetAccountID and ChatFrame_SendBNetTell then
+                ChatFrame_SendBNetTell(self.member.bnetAccountID)
+            elseif ChatFrame_SendTell then
+                ChatFrame_SendTell(self.member.name)
+            end
         end)
         row:SetScript("OnEnter", ShowMemberTooltip)
         row:SetScript("OnLeave", function(self)
@@ -416,10 +563,75 @@ function Addon:ResetColor()
     self:SetHandleColor(DEFAULT_COLOR.r, DEFAULT_COLOR.g, DEFAULT_COLOR.b)
 end
 
+local function ShowDebugWindow(lines)
+    if not debugWindow then
+        debugWindow = CreateFrame("Frame", "LH_SocialsDebugWindow", UIParent, "BackdropTemplate")
+        debugWindow:SetSize(530, 165)
+        debugWindow:SetPoint("CENTER")
+        debugWindow:SetFrameStrata("DIALOG")
+        debugWindow:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 12,
+            insets = { left = 3, right = 3, top = 3, bottom = 3 } })
+        debugWindow:SetBackdropColor(0.02, 0.025, 0.03, 0.96)
+        debugWindow:SetBackdropBorderColor(0.65, 0.59, 0.45, 1)
+        debugWindow:EnableMouse(true)
+        debugWindow:SetMovable(true)
+        debugWindow:SetClampedToScreen(true)
+        debugWindow:RegisterForDrag("LeftButton")
+        debugWindow:SetScript("OnDragStart", function(self) self:StartMoving() end)
+        debugWindow:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
+        local title = debugWindow:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        title:SetPoint("TOPLEFT", 16, -12)
+        title:SetText("LH Socials diagnostics")
+        local close = CreateFrame("Button", nil, debugWindow, "UIPanelCloseButton")
+        close:SetPoint("TOPRIGHT", -2, -2)
+        local edit = CreateFrame("EditBox", nil, debugWindow, "BackdropTemplate")
+        edit:SetPoint("TOPLEFT", 16, -38)
+        edit:SetPoint("BOTTOMRIGHT", -16, 24)
+        edit:SetMultiLine(true)
+        edit:SetAutoFocus(false)
+        edit:SetFontObject(ChatFontNormal or GameFontHighlightSmall)
+        edit:SetTextInsets(8, 8, 8, 8)
+        edit:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8" })
+        edit:SetBackdropColor(0.08, 0.08, 0.09, 1)
+        edit:SetScript("OnEscapePressed", function() debugWindow:Hide() end)
+        debugWindow.edit = edit
+        local hint = debugWindow:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        hint:SetPoint("BOTTOMLEFT", 16, 8)
+        hint:SetText("Ctrl+C to copy • Esc to close")
+    end
+    debugWindow.edit:SetText(table.concat(lines, "\n"))
+    debugWindow:Show()
+    debugWindow.edit:SetFocus()
+    debugWindow.edit:HighlightText()
+end
+
+function Addon:DebugFriends()
+    local lines = {}
+    local function ReadCounts(getter)
+        if type(getter) ~= "function" then return "unavailable" end
+        local ok, total, online = pcall(getter)
+        if not ok then return "error" end
+        if not Accessible(total) then return "no result" end
+        return tostring(total) .. "/" .. (Accessible(online) and tostring(online) or "?")
+    end
+    local api = C_FriendList
+    lines[#lines + 1] = "Friend counts (total/online): C_FriendList=" .. ReadCounts(api and api.GetNumFriends)
+        .. ", C online=" .. ReadCounts(api and api.GetNumOnlineFriends)
+    if api and type(api.GetFriendInfoByIndex) == "function" then
+        local ok, info = pcall(api.GetFriendInfoByIndex, 1)
+        lines[#lines + 1] = "First C entry: " .. (not ok and "error" or not info and "none"
+            or ("name=" .. tostring(Accessible(info.name)) .. ", connected=" .. tostring(Accessible(info.connected) and info.connected)))
+    end
+    lines[#lines + 1] = "Legacy=" .. ReadCounts(GetNumFriends) .. ", Battle.net=" .. ReadCounts(BNGetNumFriends)
+        .. ", displayed=" .. #friends
+    ShowDebugWindow(lines)
+end
+
 SLASH_LH_SOCIALS1 = "/lh_socials"
 SlashCmdList.LH_SOCIALS = function(message)
     if message == "reset" then Addon:ResetPosition(); Print("Dock position reset.")
-    else Print("Unlock the handle in LH Tweaks settings to drag it to a screen edge. Mouse over to open the guild roster; use the wheel to scroll. /lh_socials reset restores the position.") end
+    elseif message == "debug" then Addon:DebugFriends()
+    else Print("Unlock the handle in LH Tweaks settings to drag it to a screen edge. Mouse over to open the roster; use the Guild and Friends tabs to switch lists. /lh_socials reset restores the position.") end
 end
 
 local events = CreateFrame("Frame")
@@ -428,6 +640,10 @@ events:RegisterEvent("PLAYER_LOGIN")
 events:RegisterEvent("PLAYER_ENTERING_WORLD")
 events:RegisterEvent("GUILD_ROSTER_UPDATE")
 events:RegisterEvent("PLAYER_GUILD_UPDATE")
+events:RegisterEvent("FRIENDLIST_UPDATE")
+events:RegisterEvent("BN_FRIEND_INFO_CHANGED")
+events:RegisterEvent("BN_FRIEND_ACCOUNT_ONLINE")
+events:RegisterEvent("BN_FRIEND_ACCOUNT_OFFLINE")
 events:RegisterEvent("DISPLAY_SIZE_CHANGED")
 events:RegisterEvent("UI_SCALE_CHANGED")
 events:SetScript("OnEvent", function(_, event, name)
@@ -450,9 +666,13 @@ events:SetScript("OnEvent", function(_, event, name)
         CreateUI()
     elseif event == "PLAYER_ENTERING_WORLD" then
         if IsInGuild() and GuildRoster then GuildRoster() end
+        if C_FriendList and C_FriendList.ShowFriends then C_FriendList.ShowFriends() end
     elseif event == "GUILD_ROSTER_UPDATE" or event == "PLAYER_GUILD_UPDATE" then
         if event == "PLAYER_GUILD_UPDATE" and IsInGuild() and GuildRoster then GuildRoster() end
-        if panel then UpdateRoster() end
+        if panel then UpdateGuildRoster() end
+    elseif event == "FRIENDLIST_UPDATE" or event == "BN_FRIEND_INFO_CHANGED"
+        or event == "BN_FRIEND_ACCOUNT_ONLINE" or event == "BN_FRIEND_ACCOUNT_OFFLINE" then
+        if panel then UpdateFriends() end
     elseif panel then
         Layout()
     end

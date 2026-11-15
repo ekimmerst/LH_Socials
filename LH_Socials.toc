@@ -4,9 +4,9 @@
 ## Group: LH_Tweaks
 ## X-Part-Of: LH_Tweaks
 ## IconTexture: Interface\AddOns\LH_Socials\Media\Icon.tga
-## Notes: Dockable, auto-hiding online guild roster.
+## Notes: Dockable, auto-hiding online guild and friends roster.
 ## Author: LH_Socials
-## Version: 0.4.0
+## Version: 0.5.3
 ## SavedVariablesPerCharacter: LH_SocialsDB
 
 LH_Socials.lua

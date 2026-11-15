@@ -1,15 +1,16 @@
 <h1 style="color: #d9a94b;">LH Socials</h1>
 
-<p>See which guild members are online in a compact roster that opens from the edge of your screen.</p>
+<p>See which guild members and friends are online in a compact roster that opens from the edge of your screen.</p>
 
 <p>LH Socials keeps your guild close without leaving another window open. A slim, colored handle stays docked at the screen edge; hover over it to see who's around, then move away to hide the roster again.</p>
 
 <h2 style="color: #73c9c4;">What it shows</h2>
 
 <ul>
-  <li>Online guild members with level, class-colored name and current zone.</li>
-  <li>Filter the online roster by name as you type in the field above the list.</li>
-  <li>Hover over a member for guild rank, level, race, class, zone and public note in a roster-style tooltip.</li>
+  <li>Switch between the guild roster and your WoW and Battle.net friends with the tabs at the top, or press Tab while typing in the filter field. Each tab shows its online count.</li>
+  <li>Online guild members and friends with available level, class-colored name and current zone.</li>
+  <li>Filter the currently selected online roster by name as you type in the field above the list.</li>
+  <li>Hover over a character for available rank, level, race, class, zone and note details.</li>
   <li>Click a member to start a whisper.</li>
   <li>Click Level, Name or Zone to sort; click the same heading again to reverse the order.</li>
   <li>Scroll through the roster when more than 20 members are online. Small arrows show when more names are available above or below.</li>
@@ -37,9 +38,37 @@
 
 <h2 style="color: #d9a94b;">Installation and feedback</h2>
 
-<p><strong>LH Tweaks is required.</strong> Install both folders in <code>World of Warcraft/_forever_/Interface/AddOns</code> and restart the game. LH Socials reads the game's guild roster; you must be in a guild to see members. Please report problems and suggestions if something behaves differently in your UI.</p>
+<p><strong>LH Tweaks is required.</strong> Install both folders in <code>World of Warcraft/_forever_/Interface/AddOns</code> and restart the game. LH Socials reads the game's guild roster and WoW and Battle.net friends lists. Please report problems and suggestions if something behaves differently in your UI.</p>
+
+<p>If the Friends tab stays empty while a friend is online, run <code>/lh_socials debug</code>. The copyable diagnostics show the WoW and Battle.net friend counts without exposing names.</p>
 
 <h2 style="color: #73c9c4;">Changelog</h2>
+
+<p><strong>0.5.3 - Forever</strong></p>
+
+<ul>
+  <li>Read the separate Battle.net roster so online Battle.net friends appear in the Friends tab; refresh it when their status changes.</li>
+  <li>Open a Battle.net whisper when clicking a Battle.net friend.</li>
+</ul>
+
+<p><strong>0.5.2 - Forever</strong></p>
+
+<ul>
+  <li>Added a fallback for clients that expose WoW character friends through the legacy API.</li>
+  <li>Added a copyable diagnostics window with <code>/lh_socials debug</code> to show friend-list API counts without revealing names.</li>
+</ul>
+
+<p><strong>0.5.1 - Forever</strong></p>
+
+<ul>
+  <li>Fixed online WoW friends missing from the Friends tab by using the game's online friend count and refreshing the roster when opened.</li>
+</ul>
+
+<p><strong>0.5.0 - Forever</strong></p>
+
+<ul>
+  <li>Added guild and friends tabs with online counts; filtering applies to the selected roster.</li>
+</ul>
 
 <p><strong>0.4.0 - Forever</strong></p>
 
