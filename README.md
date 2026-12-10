@@ -7,7 +7,7 @@
 <h2 style="color: #73c9c4;">What it shows</h2>
 
 <ul>
-  <li>Switch between the guild roster and your WoW and Battle.net friends with the tabs at the top, or press Tab while typing in the filter field. Each tab shows its online count.</li>
+  <li>Switch between the guild roster and your WoW and Battle.net friends with the tabs at the top, or press Tab while typing in the filter field. Each tab shows its online count, and the window keeps the same height when switching tabs.</li>
   <li>Online guild members and friends with available level, class-colored name and current zone.</li>
   <li>Filter the currently selected online roster by name as you type in the field above the list.</li>
   <li>Hover over a character for available rank, level, race, class, zone and note details.</li>

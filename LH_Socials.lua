@@ -141,14 +141,34 @@ local function Layout()
     end
 end
 
+local function MatchesFilter(member, search)
+    return search == "" or member.name:lower():find(search, 1, true) ~= nil
+end
+
 local function FilterMembers()
     wipe(filteredMembers)
     local search = filterBox and filterBox:GetText():lower() or ""
     for _, member in ipairs(members) do
-        if search == "" or member.name:lower():find(search, 1, true) then
+        if MatchesFilter(member, search) then
             filteredMembers[#filteredMembers + 1] = member
         end
     end
+end
+
+local function PanelRowCount()
+    local count = #filteredMembers
+    local otherMembers = activeTab == "guild" and friends or guildMembers
+    local search = filterBox and filterBox:GetText():lower() or ""
+    if search == "" then
+        count = math.max(count, #otherMembers)
+    else
+        local otherCount = 0
+        for _, member in ipairs(otherMembers) do
+            if MatchesFilter(member, search) then otherCount = otherCount + 1 end
+        end
+        count = math.max(count, otherCount)
+    end
+    return math.max(1, math.min(count, MAX_ROWS))
 end
 
 local function UpdateTabs()
@@ -165,7 +185,7 @@ end
 local function PaintRows()
     local visible = math.min(#filteredMembers, MAX_ROWS)
     offset = Clamp(offset, 0, math.max(0, #filteredMembers - MAX_ROWS))
-    panel:SetHeight(HEADER_HEIGHT + math.max(1, visible) * ROW_HEIGHT + 24)
+    panel:SetHeight(HEADER_HEIGHT + PanelRowCount() * ROW_HEIGHT + 24)
     upArrow:SetShown(offset > 0)
     downArrow:SetShown(offset + MAX_ROWS < #filteredMembers)
     UpdateTabs()
