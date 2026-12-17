@@ -7,6 +7,7 @@ local ROW_HEIGHT = 20
 local MAX_ROWS = 20
 local EDGE_LENGTH = 104
 local EDGE_THICKNESS = 4
+local PANEL_GAP = 10
 local HEADER_HEIGHT = 77
 local DEFAULT_COLOR = { r = 0.75, g = 0.56, b = 0.16 }
 local guildMembers, friends, filteredMembers, rows = {}, {}, {}, {}
@@ -19,6 +20,7 @@ local tabs = {}
 local headerButtons = {}
 local dragging, mouseClock = false, 0
 local lastMouseX, lastMouseY
+local enteredPanel = false
 
 local function Clamp(value, low, high)
     return math.max(low, math.min(high, value))
@@ -56,13 +58,19 @@ local function UpdateHeaders()
     end
 end
 
-local function CursorInside(frame)
-    if not frame or not frame:IsShown() then return false end
+local function CursorInsideDockArea()
+    if not panel:IsShown() then return false, false end
     local x, y = GetCursorPosition()
-    local scale = frame:GetEffectiveScale()
+    local scale = UIParent:GetEffectiveScale()
     x, y = x / scale, y / scale
-    local left, right, bottom, top = frame:GetLeft(), frame:GetRight(), frame:GetBottom(), frame:GetTop()
-    return left and right and bottom and top and x >= left and x <= right and y >= bottom and y <= top
+    local barLeft, barRight, barBottom, barTop = bar:GetLeft(), bar:GetRight(), bar:GetBottom(), bar:GetTop()
+    local panelLeft, panelRight, panelBottom, panelTop = panel:GetLeft(), panel:GetRight(), panel:GetBottom(), panel:GetTop()
+    if not (barLeft and barRight and barBottom and barTop and panelLeft and panelRight and panelBottom and panelTop) then return false, false end
+    local insidePanel = x >= panelLeft and x <= panelRight and y >= panelBottom and y <= panelTop
+    -- Include the space between the handle and roster while the cursor crosses it.
+    local insideDock = x >= math.min(barLeft, panelLeft) and x <= math.max(barRight, panelRight)
+        and y >= math.min(barBottom, panelBottom) and y <= math.max(barTop, panelTop)
+    return insidePanel, insideDock
 end
 
 local function ShowMemberTooltip(row)
@@ -122,17 +130,18 @@ local function Layout()
     end
     panel:ClearAllPoints()
     if edge == "TOP" then
-        panel:SetPoint("TOP", bar, "BOTTOM", 0, 0)
+        panel:SetPoint("TOP", bar, "BOTTOM", 0, -PANEL_GAP)
     elseif edge == "BOTTOM" then
-        panel:SetPoint("BOTTOM", bar, "TOP", 0, 0)
+        panel:SetPoint("BOTTOM", bar, "TOP", 0, PANEL_GAP)
     elseif edge == "LEFT" then
-        panel:SetPoint("LEFT", bar, "RIGHT", 0, 0)
+        panel:SetPoint("LEFT", bar, "RIGHT", PANEL_GAP, 0)
     else
-        panel:SetPoint("RIGHT", bar, "LEFT", 0, 0)
+        panel:SetPoint("RIGHT", bar, "LEFT", -PANEL_GAP, 0)
     end
     -- Keep the open roster on screen near corners without moving the docked handle.
-    local px = horizontal and position or (edge == "LEFT" and PANEL_WIDTH / 2 or width - PANEL_WIDTH / 2)
-    local py = horizontal and (edge == "TOP" and height - panel:GetHeight() / 2 or panel:GetHeight() / 2) or position
+    local inset = EDGE_THICKNESS + PANEL_GAP
+    local px = horizontal and position or (edge == "LEFT" and inset + PANEL_WIDTH / 2 or width - inset - PANEL_WIDTH / 2)
+    local py = horizontal and (edge == "TOP" and height - inset - panel:GetHeight() / 2 or inset + panel:GetHeight() / 2) or position
     local dx = Clamp(px, PANEL_WIDTH / 2, width - PANEL_WIDTH / 2) - px
     local dy = Clamp(py, panel:GetHeight() / 2, height - panel:GetHeight() / 2) - py
     if dx ~= 0 or dy ~= 0 then
@@ -350,11 +359,15 @@ end
 
 local function Open()
     if dragging then return end
+    if not panel:IsShown() then enteredPanel = false end
     lastMouseX, lastMouseY = GetCursorPosition()
     panel:Show()
+    -- Request fresh rosters on every hover. The update events repaint again
+    -- when the server's guild and friend data arrives.
+    if IsInGuild() and GuildRoster then GuildRoster() end
+    if C_FriendList and C_FriendList.ShowFriends then C_FriendList.ShowFriends() end
     UpdateGuildRoster()
     UpdateFriends()
-    if C_FriendList and C_FriendList.ShowFriends then C_FriendList.ShowFriends() end
     filterBox:SetFocus()
 end
 
@@ -421,6 +434,7 @@ local function CreateUI()
     panel:SetBackdropColor(0.02, 0.025, 0.03, 0.88)
     panel:SetBackdropBorderColor(0.65, 0.59, 0.45, 1)
     panel:EnableMouse(true)
+    panel:SetScript("OnEnter", function() enteredPanel = true end)
     panel:EnableMouseWheel(true)
     panel:SetScript("OnMouseWheel", function(_, delta)
         if #filteredMembers <= MAX_ROWS then return end
@@ -435,7 +449,9 @@ local function CreateUI()
         local moved = x ~= lastMouseX or y ~= lastMouseY
         lastMouseX, lastMouseY = x, y
         -- Filtering can shrink the panel away from a stationary cursor.
-        if moved and not CursorInside(panel) and not CursorInside(bar) then panel:Hide() end
+        local insidePanel, insideDock = CursorInsideDockArea()
+        if insidePanel then enteredPanel = true end
+        if moved and enteredPanel and not insideDock then panel:Hide() end
     end)
     panel:SetScript("OnHide", function()
         if filterBox then
