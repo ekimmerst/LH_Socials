@@ -9,6 +9,8 @@ local EDGE_LENGTH = 104
 local EDGE_THICKNESS = 4
 local PANEL_GAP = 10
 local HEADER_HEIGHT = 77
+local DOCK_HIDE_DELAY = 2
+local AWAY_HIDE_DELAY = 0.35
 local DEFAULT_COLOR = { r = 0.75, g = 0.56, b = 0.16 }
 local guildMembers, friends, filteredMembers, rows = {}, {}, {}, {}
 local members = guildMembers
@@ -18,7 +20,7 @@ local bar, panel, filterBox, upArrow, downArrow
 local debugWindow
 local tabs = {}
 local headerButtons = {}
-local dragging, hoverElapsed = false, 0
+local dragging, dockElapsed, awayElapsed = false, 0, 0
 
 local function Clamp(value, low, high)
     return math.max(low, math.min(high, value))
@@ -56,14 +58,18 @@ local function UpdateHeaders()
     end
 end
 
-local function CursorInsidePanel()
-    if not panel:IsShown() then return false end
+local function CursorInsideDockArea()
+    if not panel:IsShown() then return false, false end
     local x, y = GetCursorPosition()
     local scale = UIParent:GetEffectiveScale()
     x, y = x / scale, y / scale
+    local barLeft, barRight, barBottom, barTop = bar:GetLeft(), bar:GetRight(), bar:GetBottom(), bar:GetTop()
     local panelLeft, panelRight, panelBottom, panelTop = panel:GetLeft(), panel:GetRight(), panel:GetBottom(), panel:GetTop()
-    if not (panelLeft and panelRight and panelBottom and panelTop) then return false end
-    return x >= panelLeft and x <= panelRight and y >= panelBottom and y <= panelTop
+    if not (barLeft and barRight and barBottom and barTop and panelLeft and panelRight and panelBottom and panelTop) then return false, false end
+    local insidePanel = x >= panelLeft and x <= panelRight and y >= panelBottom and y <= panelTop
+    local insideDock = x >= math.min(barLeft, panelLeft) and x <= math.max(barRight, panelRight)
+        and y >= math.min(barBottom, panelBottom) and y <= math.max(barTop, panelTop)
+    return insidePanel, insideDock
 end
 
 local function ShowMemberTooltip(row)
@@ -352,7 +358,7 @@ end
 
 local function Open()
     if dragging then return end
-    hoverElapsed = 0
+    dockElapsed, awayElapsed = 0, 0
     panel:Show()
     -- Request fresh rosters on every hover. The update events repaint again
     -- when the server's guild and friend data arrives.
@@ -433,12 +439,20 @@ local function CreateUI()
         PaintRows()
     end)
     panel:SetScript("OnUpdate", function(_, elapsed)
-        if CursorInsidePanel() then
-            hoverElapsed = 0
+        local insidePanel, insideDock = CursorInsideDockArea()
+        if insidePanel then
+            dockElapsed, awayElapsed = 0, 0
             return
         end
-        hoverElapsed = hoverElapsed + elapsed
-        if hoverElapsed >= 0.35 then hoverElapsed = 0; panel:Hide() end
+        if insideDock then
+            dockElapsed = dockElapsed + elapsed
+            awayElapsed = 0
+            if dockElapsed >= DOCK_HIDE_DELAY then panel:Hide() end
+        else
+            dockElapsed = 0
+            awayElapsed = awayElapsed + elapsed
+            if awayElapsed >= AWAY_HIDE_DELAY then panel:Hide() end
+        end
     end)
     panel:SetScript("OnHide", function()
         if filterBox then
