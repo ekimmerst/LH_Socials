@@ -56,18 +56,14 @@ local function UpdateHeaders()
     end
 end
 
-local function CursorInsideDockArea()
+local function CursorInsidePanel()
     if not panel:IsShown() then return false end
     local x, y = GetCursorPosition()
     local scale = UIParent:GetEffectiveScale()
     x, y = x / scale, y / scale
-    local barLeft, barRight, barBottom, barTop = bar:GetLeft(), bar:GetRight(), bar:GetBottom(), bar:GetTop()
     local panelLeft, panelRight, panelBottom, panelTop = panel:GetLeft(), panel:GetRight(), panel:GetBottom(), panel:GetTop()
-    if not (barLeft and barRight and barBottom and barTop and panelLeft and panelRight and panelBottom and panelTop) then return false end
-    -- Include the space between the handle and roster while the cursor crosses it.
-    local insideDock = x >= math.min(barLeft, panelLeft) and x <= math.max(barRight, panelRight)
-        and y >= math.min(barBottom, panelBottom) and y <= math.max(barTop, panelTop)
-    return insideDock
+    if not (panelLeft and panelRight and panelBottom and panelTop) then return false end
+    return x >= panelLeft and x <= panelRight and y >= panelBottom and y <= panelTop
 end
 
 local function ShowMemberTooltip(row)
@@ -437,7 +433,7 @@ local function CreateUI()
         PaintRows()
     end)
     panel:SetScript("OnUpdate", function(_, elapsed)
-        if CursorInsideDockArea() then
+        if CursorInsidePanel() then
             hoverElapsed = 0
             return
         end
