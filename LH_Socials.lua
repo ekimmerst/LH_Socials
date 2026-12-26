@@ -9,7 +9,7 @@ local EDGE_LENGTH = 104
 local EDGE_THICKNESS = 4
 local PANEL_GAP = 10
 local HEADER_HEIGHT = 77
-local DOCK_HIDE_DELAY = 2
+local GAP_HIDE_DELAY = 2
 local AWAY_HIDE_DELAY = 0.35
 local DEFAULT_COLOR = { r = 0.75, g = 0.56, b = 0.16 }
 local guildMembers, friends, filteredMembers, rows = {}, {}, {}, {}
@@ -20,7 +20,7 @@ local bar, panel, filterBox, upArrow, downArrow
 local debugWindow
 local tabs = {}
 local headerButtons = {}
-local dragging, dockElapsed, awayElapsed = false, 0, 0
+local dragging, gapElapsed, awayElapsed = false, 0, 0
 
 local function Clamp(value, low, high)
     return math.max(low, math.min(high, value))
@@ -58,18 +58,40 @@ local function UpdateHeaders()
     end
 end
 
+local function MouseOver(frame)
+    if not frame or not frame:IsShown() then return false end
+    if frame.IsMouseOver then
+        local ok, over = pcall(frame.IsMouseOver, frame)
+        if ok and over then return true end
+    end
+    if MouseIsOver then
+        local ok, over = pcall(MouseIsOver, frame)
+        if ok and over then return true end
+    end
+    local focus = GetMouseFocus and GetMouseFocus()
+    while focus do
+        if focus == frame then return true end
+        focus = focus.GetParent and focus:GetParent()
+    end
+    return false
+end
+
 local function CursorInsideDockArea()
-    if not panel:IsShown() then return false, false end
+    if not panel:IsShown() then return false, false, false end
     local x, y = GetCursorPosition()
     local scale = UIParent:GetEffectiveScale()
     x, y = x / scale, y / scale
     local barLeft, barRight, barBottom, barTop = bar:GetLeft(), bar:GetRight(), bar:GetBottom(), bar:GetTop()
     local panelLeft, panelRight, panelBottom, panelTop = panel:GetLeft(), panel:GetRight(), panel:GetBottom(), panel:GetTop()
-    if not (barLeft and barRight and barBottom and barTop and panelLeft and panelRight and panelBottom and panelTop) then return false, false end
-    local insidePanel = x >= panelLeft and x <= panelRight and y >= panelBottom and y <= panelTop
+    local insideHandle, insidePanel = MouseOver(bar), MouseOver(panel)
+    if not (barLeft and barRight and barBottom and barTop and panelLeft and panelRight and panelBottom and panelTop) then
+        return insideHandle, insidePanel, false
+    end
+    insideHandle = insideHandle or (x >= barLeft and x <= barRight and y >= barBottom and y <= barTop)
+    insidePanel = insidePanel or (x >= panelLeft and x <= panelRight and y >= panelBottom and y <= panelTop)
     local insideDock = x >= math.min(barLeft, panelLeft) and x <= math.max(barRight, panelRight)
         and y >= math.min(barBottom, panelBottom) and y <= math.max(barTop, panelTop)
-    return insidePanel, insideDock
+    return insideHandle, insidePanel, insideDock
 end
 
 local function ShowMemberTooltip(row)
@@ -358,7 +380,7 @@ end
 
 local function Open()
     if dragging then return end
-    dockElapsed, awayElapsed = 0, 0
+    gapElapsed, awayElapsed = 0, 0
     panel:Show()
     -- Request fresh rosters on every hover. The update events repaint again
     -- when the server's guild and friend data arrives.
@@ -439,17 +461,17 @@ local function CreateUI()
         PaintRows()
     end)
     panel:SetScript("OnUpdate", function(_, elapsed)
-        local insidePanel, insideDock = CursorInsideDockArea()
-        if insidePanel then
-            dockElapsed, awayElapsed = 0, 0
+        local insideHandle, insidePanel, insideDock = CursorInsideDockArea()
+        if insideHandle or insidePanel then
+            gapElapsed, awayElapsed = 0, 0
             return
         end
         if insideDock then
-            dockElapsed = dockElapsed + elapsed
+            gapElapsed = gapElapsed + elapsed
             awayElapsed = 0
-            if dockElapsed >= DOCK_HIDE_DELAY then panel:Hide() end
+            if gapElapsed >= GAP_HIDE_DELAY then panel:Hide() end
         else
-            dockElapsed = 0
+            gapElapsed = 0
             awayElapsed = awayElapsed + elapsed
             if awayElapsed >= AWAY_HIDE_DELAY then panel:Hide() end
         end
