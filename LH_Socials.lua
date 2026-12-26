@@ -18,9 +18,7 @@ local bar, panel, filterBox, upArrow, downArrow
 local debugWindow
 local tabs = {}
 local headerButtons = {}
-local dragging, mouseClock = false, 0
-local lastMouseX, lastMouseY
-local enteredPanel = false
+local dragging, hoverElapsed = false, 0
 
 local function Clamp(value, low, high)
     return math.max(low, math.min(high, value))
@@ -59,18 +57,17 @@ local function UpdateHeaders()
 end
 
 local function CursorInsideDockArea()
-    if not panel:IsShown() then return false, false end
+    if not panel:IsShown() then return false end
     local x, y = GetCursorPosition()
     local scale = UIParent:GetEffectiveScale()
     x, y = x / scale, y / scale
     local barLeft, barRight, barBottom, barTop = bar:GetLeft(), bar:GetRight(), bar:GetBottom(), bar:GetTop()
     local panelLeft, panelRight, panelBottom, panelTop = panel:GetLeft(), panel:GetRight(), panel:GetBottom(), panel:GetTop()
-    if not (barLeft and barRight and barBottom and barTop and panelLeft and panelRight and panelBottom and panelTop) then return false, false end
-    local insidePanel = x >= panelLeft and x <= panelRight and y >= panelBottom and y <= panelTop
+    if not (barLeft and barRight and barBottom and barTop and panelLeft and panelRight and panelBottom and panelTop) then return false end
     -- Include the space between the handle and roster while the cursor crosses it.
     local insideDock = x >= math.min(barLeft, panelLeft) and x <= math.max(barRight, panelRight)
         and y >= math.min(barBottom, panelBottom) and y <= math.max(barTop, panelTop)
-    return insidePanel, insideDock
+    return insideDock
 end
 
 local function ShowMemberTooltip(row)
@@ -359,8 +356,7 @@ end
 
 local function Open()
     if dragging then return end
-    if not panel:IsShown() then enteredPanel = false end
-    lastMouseX, lastMouseY = GetCursorPosition()
+    hoverElapsed = 0
     panel:Show()
     -- Request fresh rosters on every hover. The update events repaint again
     -- when the server's guild and friend data arrives.
@@ -434,7 +430,6 @@ local function CreateUI()
     panel:SetBackdropColor(0.02, 0.025, 0.03, 0.88)
     panel:SetBackdropBorderColor(0.65, 0.59, 0.45, 1)
     panel:EnableMouse(true)
-    panel:SetScript("OnEnter", function() enteredPanel = true end)
     panel:EnableMouseWheel(true)
     panel:SetScript("OnMouseWheel", function(_, delta)
         if #filteredMembers <= MAX_ROWS then return end
@@ -442,16 +437,12 @@ local function CreateUI()
         PaintRows()
     end)
     panel:SetScript("OnUpdate", function(_, elapsed)
-        mouseClock = mouseClock + elapsed
-        if mouseClock < 0.1 then return end
-        mouseClock = 0
-        local x, y = GetCursorPosition()
-        local moved = x ~= lastMouseX or y ~= lastMouseY
-        lastMouseX, lastMouseY = x, y
-        -- Filtering can shrink the panel away from a stationary cursor.
-        local insidePanel, insideDock = CursorInsideDockArea()
-        if insidePanel then enteredPanel = true end
-        if moved and enteredPanel and not insideDock then panel:Hide() end
+        if CursorInsideDockArea() then
+            hoverElapsed = 0
+            return
+        end
+        hoverElapsed = hoverElapsed + elapsed
+        if hoverElapsed >= 0.35 then hoverElapsed = 0; panel:Hide() end
     end)
     panel:SetScript("OnHide", function()
         if filterBox then
