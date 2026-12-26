@@ -87,7 +87,19 @@ local function CursorInsideDockArea()
     if not (barLeft and barRight and barBottom and barTop and panelLeft and panelRight and panelBottom and panelTop) then
         return insideHandle, insidePanel, false
     end
-    insideHandle = insideHandle or (x >= barLeft and x <= barRight and y >= barBottom and y <= barTop)
+    local edge = LH_SocialsDB.edge
+    local handleBounds
+    -- At the screen edge, WoW can report the cursor just beyond the handle frame.
+    if edge == "TOP" then
+        handleBounds = x >= barLeft and x <= barRight and y >= barBottom
+    elseif edge == "BOTTOM" then
+        handleBounds = x >= barLeft and x <= barRight and y <= barTop
+    elseif edge == "LEFT" then
+        handleBounds = y >= barBottom and y <= barTop and x <= barRight
+    else
+        handleBounds = y >= barBottom and y <= barTop and x >= barLeft
+    end
+    insideHandle = insideHandle or handleBounds
     insidePanel = insidePanel or (x >= panelLeft and x <= panelRight and y >= panelBottom and y <= panelTop)
     local insideDock = x >= math.min(barLeft, panelLeft) and x <= math.max(barRight, panelRight)
         and y >= math.min(barBottom, panelBottom) and y <= math.max(barTop, panelTop)
